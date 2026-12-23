@@ -26,6 +26,9 @@
   .lamps i { display: inline-block; width: 13px; height: 13px; border-radius: 50%; border: 2px solid #6d806f; margin-left: 3px; vertical-align: -2px; }
   .lamps.s i.on { background: #ffd84a; border-color: #ffd84a; }
   .lamps.o i.on { background: #ff5a4a; border-color: #ff5a4a; }
+  #lvl { font-size: 13px; padding: 2px 8px; border-radius: 10px; background: #23593a; color: #cfe0d0; }
+  #lvl.up { background: #7a2a22; color: #ffd9d4; }
+  #lvl.down { background: #1f4d7a; color: #d6e8ff; }
   #snd { margin-left: auto; background: none; border: 1px solid #4b6d53; color: #cfe0d0; border-radius: 6px; padding: 3px 8px; font-size: 13px; }
   #wrap { position: relative; }
   canvas { display: block; width: 100%; height: auto; border-radius: 10px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
@@ -56,6 +59,7 @@
     <b id="inn">—</b>
     <span class="lamps s">S<i></i><i></i></span>
     <span class="lamps o">O<i></i><i></i></span>
+    <span id="lvl" title="点差でコンピューターの強さが変わります"></span>
     <button id="snd" type="button">🔊 音あり</button>
   </div>
   <div id="wrap">
@@ -69,10 +73,11 @@
       <li><b>打つとき</b>：ピッチャーが投げたら「スイング」（盤面のタップ・スペースキーでも振れます）。早めに振ると左へ、遅めに振ると右へ飛びます。バットの先に当てるほど遠くへ飛びます。</li>
       <li>転がったボールが入った穴で結果が決まります（アウト・ヒット・二塁打・三塁打）。フェンスを越えたらホームラン。穴に入らずに止まったら、外野ならヒット、内野ならアウトです。</li>
       <li><b>守るとき</b>：球種を選んで投げます。速球は速く、スローは遅く、カーブは右へ、シュートは左へ曲がります。</li>
+      <li>コンピューターの強さは点差で変わります。あなたが勝っているほど本気になり、負けているほど手加減します（画面上の表示で分かります）。</li>
       <li>見逃しもストライク。3ストライクで三振、3アウトで攻守交代です。</li>
     </ul>
   </div>
-  <footer>卓上ベースボール v1.1 · <a href="https://github.com/TAMON-tm2/baseball-board" target="_blank" rel="noopener">GitHub</a>（MIT License）</footer>
+  <footer>卓上ベースボール v1.2 · <a href="https://github.com/TAMON-tm2/baseball-board" target="_blank" rel="noopener">GitHub</a>（MIT License）</footer>
 </main>
 <script>
 'use strict';
@@ -125,6 +130,16 @@ const batting = () => (G.top ? 'you' : 'cpu');
 const fielding = () => (G.top ? 'cpu' : 'you');
 const total = (k) => G.line[k].reduce((a, b) => a + (+b || 0), 0);
 const isAI = (k) => AUTO || k === 'cpu';
+// 点差でコンピューターの強さを変える：あなたが勝っているほど本気（+1）、負けているほど手加減（-1）
+const power = () => Math.max(-1, Math.min(1, (total('you') - total('cpu')) / 4));
+const powerName = (f) => (f >= 0.5 ? '本気' : f > 0 ? 'やや本気' : f <= -0.5 ? '手加減' : f < 0 ? 'やや手加減' : 'ふつう');
+function cpuChoosePitch() {
+  // 本気のときは速球・変化球を多めに、手加減のときはストレート・スローを多めに
+  const f = power(), w = PITCHES.map((p) => Math.max(0.1, (p.id === 'st' || p.id === 'sl') ? 1 - 0.6 * f : 1 + 0.8 * f));
+  let r = Math.random() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < PITCHES.length; i++) { r -= w[i]; if (r <= 0) return PITCHES[i]; }
+  return PITCHES[0];
+}
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 
 // ===== 音 =====
@@ -163,6 +178,10 @@ function renderBoard() {
       `<td class="tot">${G.phase === 'title' ? '' : total(k)}</td><td class="tot">${G.phase === 'title' ? '' : G.hits[k]}</td></tr>`;
   }
   $('#sb').innerHTML = h;
+  const f = power(), lv = $('#lvl'), playing = G.phase !== 'title' && G.phase !== 'over';
+  lv.textContent = playing ? 'コンピューター：' + powerName(f) : '';
+  lv.style.display = playing ? '' : 'none';
+  lv.className = f > 0 ? 'up' : f < 0 ? 'down' : '';
   $('#inn').textContent = G.phase === 'title' ? 'プレイボール前' : G.phase === 'over' ? '試合終了' : `${G.inning}回${G.top ? '表' : '裏'}（${TEAM[batting()].name}の攻撃）`;
   document.querySelectorAll('.lamps.s i').forEach((e, i) => e.classList.toggle('on', i < G.strikes));
   document.querySelectorAll('.lamps.o i').forEach((e, i) => e.classList.toggle('on', i < G.outs));
@@ -214,7 +233,7 @@ function nextPitch() {
     G.phase = 'ready';
     if (batting() === 'you' && !AUTO) ctlBatting(); else ctlWait('コンピューターが打ちます');
     wait(0.7, () => {
-      const p = PITCHES[Math.floor(Math.random() * PITCHES.length)];
+      const p = fielding() === 'cpu' ? cpuChoosePitch() : PITCHES[Math.floor(Math.random() * PITCHES.length)];
       throwBy(p);
     });
   } else {
@@ -229,11 +248,16 @@ function throwBy(p) {
   wait(0.65, () => pitch(p));
 }
 function pitch(p) {
+  const f = power();
+  // コンピューターが投げるときは、本気ほど球が速く・よく曲がる（速さは最大 ±20%）
+  if (fielding() === 'cpu') p = { ...p, v: p.v * (1 + 0.2 * f), brk: p.brk * (1 + 0.4 * f) };
+  // コンピューターが打つときは、本気ほど振る時機が正確で、空振りが減る
+  const fb = batting() === 'cpu' ? f : 0, sig = p.sig * (1 - 0.6 * fb), miss = Math.min(0.9, p.miss * (1 - 0.85 * fb));
   const T = (HOME.y - MOUND.y) / p.v;
   const xt = HOME.x + p.tx + (Math.random() * 2 - 1) * 5;
   const a = 8 * p.brk / (T * T);
   ball = { x: MOUND.x, y: MOUND.y, vx: (xt - MOUND.x - 0.5 * a * T * T) / T, vy: p.v, ax: a, hit: false, t: 0, trail: [], into: null };
-  G.cpuErr = gauss() * p.sig + 0.004 + (Math.random() < p.miss ? (Math.random() < 0.5 ? -1 : 1) * (0.25 + Math.random() * 0.15) : 0);
+  G.cpuErr = gauss() * sig + 0.004 + (Math.random() < miss ? (Math.random() < 0.5 ? -1 : 1) * (0.25 + Math.random() * 0.15) : 0);
   G.phase = 'pitch';
 }
 function swing() {
@@ -253,7 +277,7 @@ function end(kind) {
   G.phase = 'result';
   const k = batting();
   let text = '', sub = '', color = '';
-  log.push({ kind, pitch: G.pitch.id, side: k, inning: G.inning, hit: ball && ball.hit ? G.lastHit : null });
+  log.push({ kind, pitch: G.pitch.id, side: k, inning: G.inning, f: power(), hit: ball && ball.hit ? G.lastHit : null });
   if (kind === 'strike' || kind === 'foul') {
     if (kind === 'strike' || G.strikes < 2) G.strikes++;
     if (G.strikes >= 3) { G.outs++; G.strikes = 0; text = '三振！'; SFX.out(); log[log.length - 1].k = true; }
