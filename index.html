@@ -72,7 +72,7 @@
       <li>見逃しもストライク。3ストライクで三振、3アウトで攻守交代です。</li>
     </ul>
   </div>
-  <footer>卓上ベースボール v1.0 · <a href="https://github.com/TAMON-tm2/baseball-board" target="_blank" rel="noopener">GitHub</a>（MIT License）</footer>
+  <footer>卓上ベースボール v1.1 · <a href="https://github.com/TAMON-tm2/baseball-board" target="_blank" rel="noopener">GitHub</a>（MIT License）</footer>
 </main>
 <script>
 'use strict';
@@ -91,22 +91,22 @@ const A_REST = 40 * D2R, A_END = -85 * D2R, SWING_T = 0.19, HOLD_T = 0.12, RETUR
 const T_FLAT = SWING_T * A_REST / (A_REST - A_END);   // 振り始めからバットが真横になるまで
 const CONTACT_Y = PIVOT.y - (BALL_R + BAT_R);
 const STRIKE_Y = HOME.y + 12;
-const K_DRAG = 2.3, C_DECEL = 15, E_BAT = 0.5, CAPTURE_V = { out: 380, 1: 300, 2: 300, 3: 300 };
+const K_DRAG = 2.3, C_DECEL = 15, E_BAT = 0.5, CAPTURE_V = { out: 340, 1: 300, 2: 300, 3: 300 };
 const LABEL = { out: 'アウト', 1: 'ヒット', 2: '二塁打', 3: '三塁打' };
 const PCOLOR = { out: '#e0453a', 1: '#2f8cff', 2: '#a45ee5', 3: '#ff9a1f' };
 const POCKETS = [
-  [-38, 115, 13, 'out'], [-16, 150, 13, 'out'], [16, 150, 13, 'out'], [38, 115, 13, 'out'], [0, 95, 9, 'out'],
-  [-28, 228, 14, 'out'], [0, 240, 14, 'out'], [28, 228, 14, 'out'],
+  [-38, 115, 11, 'out'], [-16, 150, 11, 'out'], [16, 150, 11, 'out'], [38, 115, 11, 'out'], [0, 95, 8, 'out'],
+  [-28, 228, 12, 'out'], [0, 240, 12, 'out'], [28, 228, 12, 'out'],
   [-36, 185, 12, 1], [-9, 185, 12, 1], [9, 185, 12, 1], [36, 185, 12, 1],
   [-42, 250, 11, 2], [-14, 232, 11, 2], [14, 232, 11, 2], [42, 250, 11, 2],
   [-21, 280, 10, 3], [21, 280, 10, 3],
 ].map(([deg, d, r, kind]) => ({ ...polar(deg, d), r, kind, pitcher: deg === 0 && d === 95 }));
 const PITCHES = [
-  { id: 'st', name: 'ストレート', note: 'ふつう', v: 150, brk: 0, tx: 0, sig: 0.040, miss: 0.18 },
-  { id: 'fa', name: '速球', note: '速い', v: 205, brk: 0, tx: 0, sig: 0.050, miss: 0.38 },
-  { id: 'sl', name: 'スロー', note: '遅い', v: 100, brk: 0, tx: 0, sig: 0.055, miss: 0.32 },
-  { id: 'cv', name: 'カーブ', note: '右へ曲がる', v: 130, brk: 24, tx: 9, sig: 0.050, miss: 0.36 },
-  { id: 'sh', name: 'シュート', note: '左へ曲がる', v: 140, brk: -20, tx: -9, sig: 0.045, miss: 0.30 },
+  { id: 'st', name: 'ストレート', note: 'ふつう', v: 150, brk: 0, tx: 0, sig: 0.065, miss: 0.30 },
+  { id: 'fa', name: '速球', note: '速い', v: 205, brk: 0, tx: 0, sig: 0.080, miss: 0.50 },
+  { id: 'sl', name: 'スロー', note: '遅い', v: 100, brk: 0, tx: 0, sig: 0.085, miss: 0.44 },
+  { id: 'cv', name: 'カーブ', note: '右へ曲がる', v: 130, brk: 24, tx: 9, sig: 0.080, miss: 0.48 },
+  { id: 'sh', name: 'シュート', note: '左へ曲がる', v: 140, brk: -20, tx: -9, sig: 0.075, miss: 0.42 },
 ];
 const TEAM = { you: { name: 'あなた', color: '#2f7bff' }, cpu: { name: 'コンピューター', color: '#e0453a' } };
 
