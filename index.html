@@ -70,14 +70,14 @@
   <div class="help">
     <b>遊び方</b>
     <ul>
-      <li><b>打つとき</b>：ピッチャーが投げたら「スイング」（盤面のタップ・スペースキーでも振れます）。早めに振ると左へ、遅めに振ると右へ飛びます。バットの先に当てるほど遠くへ飛びます。</li>
+      <li><b>打つとき</b>：ピッチャーが投げたら「スイング」（盤面のタップ・スペースキーでも振れます）。早めに振ると左へ、遅めに振ると右へ飛びます。バットの先に当てるほど遠くへ飛びます。ちょうどよい時機にバットの先で打つと「ジャストミート」になり、打球がぐんと強くなります。</li>
       <li>転がったボールが入った穴で結果が決まります（アウト・ヒット・二塁打・三塁打）。フェンスを越えたらホームラン。穴に入らずに止まったら、外野ならヒット、内野ならアウトです。</li>
       <li><b>守るとき</b>：球種を選んで投げます。速球は速く、スローは遅く、カーブは右へ、シュートは左へ曲がります。</li>
       <li>コンピューターの強さは点差で変わります。あなたが勝っているほど本気になり、負けているほど手加減します（画面上の表示で分かります）。</li>
       <li>見逃しもストライク。3ストライクで三振、3アウトで攻守交代です。</li>
     </ul>
   </div>
-  <footer>卓上ベースボール v1.2 · <a href="https://github.com/TAMON-tm2/baseball-board" target="_blank" rel="noopener">GitHub</a>（MIT License）</footer>
+  <footer>卓上ベースボール v1.3 · <a href="https://github.com/TAMON-tm2/baseball-board" target="_blank" rel="noopener">GitHub</a>（MIT License）</footer>
 </main>
 <script>
 'use strict';
@@ -248,6 +248,7 @@ function throwBy(p) {
   wait(0.65, () => pitch(p));
 }
 function pitch(p) {
+  G.just = 0;
   const f = power();
   // コンピューターが投げるときは、本気ほど球が速く・よく曲がる（速さは最大 ±20%）
   if (fielding() === 'cpu') p = { ...p, v: p.v * (1 + 0.2 * f), brk: p.brk * (1 + 0.4 * f) };
@@ -294,6 +295,7 @@ function end(kind) {
     if (kind === 4) SFX.hr(); else SFX.good();
   }
   if (G.outs >= 1 && G.outs < 3 && kind === 'out') sub = `${G.outs}アウト`;
+  if (G.just >= 0.5 && typeof kind === 'number') sub = 'ジャストミート！' + (sub ? '　' + sub : '');
   say(text, sub, 1.25);
   renderBoard();
   // サヨナラ
@@ -353,9 +355,13 @@ function collideBat() {
   ball.vx -= (1 + E_BAT) * vn * nx; ball.vy -= (1 + E_BAT) * vn * ny;
   if (!ball.hit) {
     // 振る時機で飛ぶ向きがはっきり変わるように、当たったときのバットの角度のぶん打球の向きを足す
-    const sp = Math.hypot(ball.vx, ball.vy), th = Math.atan2(ball.vx, -ball.vy) + 0.8 * bat.a;
+    // ジャストミート：バットがほぼ真横（±12°以内）で、バットの先寄り（根元から26〜34より先）に当たるほど 1 に近い
+    const just = Math.max(0, 1 - Math.abs(bat.a / D2R) / 12) * Math.max(0, Math.min(1, (u - 26) / 8));
+    G.just = batting() === 'you' ? just : 0;
+    // 人が打ったときは、ジャストミートの度合いに応じて打球を最大 1.4 倍まで強くする
+    const sp = Math.hypot(ball.vx, ball.vy) * (1 + 0.4 * G.just * G.just), th = Math.atan2(ball.vx, -ball.vy) + 0.8 * bat.a;
     ball.vx = Math.sin(th) * sp; ball.vy = -Math.cos(th) * sp;
-    ball.hit = true; ball.ax = 0; ball.t = 0; G.phase = 'inplay'; SFX.hit(); G.lastHit = { sp: Math.round(Math.hypot(ball.vx, ball.vy)), ang: Math.round(Math.atan2(ball.vx, -ball.vy) / D2R), u: Math.round(u), a: Math.round(bat.a / D2R) }; }
+    ball.hit = true; ball.ax = 0; ball.t = 0; G.phase = 'inplay'; SFX.hit(); if (G.just >= 0.5) { say('ジャストミート！', '', 0.6); tone(2200, 0.2, 'triangle', 0.12, 0.05); } G.lastHit = { sp: Math.round(Math.hypot(ball.vx, ball.vy)), ang: Math.round(Math.atan2(ball.vx, -ball.vy) / D2R), u: Math.round(u), a: Math.round(bat.a / D2R), just: +G.just.toFixed(2) }; }
 }
 function judge() {
   const dx = ball.x - HOME.x, dy = HOME.y - ball.y, d = Math.hypot(dx, dy), ang = Math.atan2(dx, dy) / D2R;
