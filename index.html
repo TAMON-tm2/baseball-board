@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>卓上ベースボール</title>
+<meta name="description" content="ボールを打ち返して穴に入れる、盤ゲーム風の野球。ブラウザだけで遊べます。">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #0f2a18; color: #f3f3ea; font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; }
+  body { -webkit-tap-highlight-color: transparent; }
+  main { max-width: 520px; margin: 0 auto; padding: 10px 10px 24px; }
+  h1 { font-size: 20px; margin: 4px 0 8px; letter-spacing: .05em; }
+  #sb { width: 100%; border-collapse: collapse; background: #12351f; border: 2px solid #2e5c3c; font-variant-numeric: tabular-nums; }
+  #sb th, #sb td { border: 1px solid #2e5c3c; padding: 3px 2px; text-align: center; font-size: 14px; min-width: 22px; }
+  #sb th { color: #b8cdb9; font-weight: normal; font-size: 12px; }
+  #sb td.team { text-align: left; padding-left: 6px; white-space: nowrap; }
+  #sb td { color: #ffd84a; font-weight: bold; }
+  #sb td.team { color: #f3f3ea; font-weight: bold; }
+  #sb td.now { background: #23593a; }
+  #sb .tot { color: #fff; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+  #info { display: flex; gap: 14px; align-items: center; margin: 8px 0; font-size: 15px; flex-wrap: wrap; }
+  #info b { font-size: 16px; }
+  .lamps i { display: inline-block; width: 13px; height: 13px; border-radius: 50%; border: 2px solid #6d806f; margin-left: 3px; vertical-align: -2px; }
+  .lamps.s i.on { background: #ffd84a; border-color: #ffd84a; }
+  .lamps.o i.on { background: #ff5a4a; border-color: #ff5a4a; }
+  #snd { margin-left: auto; background: none; border: 1px solid #4b6d53; color: #cfe0d0; border-radius: 6px; padding: 3px 8px; font-size: 13px; }
+  #wrap { position: relative; }
+  canvas { display: block; width: 100%; height: auto; border-radius: 10px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  #msg { position: absolute; left: 0; right: 0; top: 38%; text-align: center; pointer-events: none; font-size: 34px; font-weight: 900; letter-spacing: .04em;
+         color: #fff; text-shadow: 0 3px 0 #0008, 0 0 12px #000a; opacity: 0; transform: scale(.7); transition: opacity .15s, transform .15s; }
+  #msg.show { opacity: 1; transform: scale(1); }
+  #msg small { display: block; font-size: 18px; margin-top: 4px; }
+  #ctl { min-height: 74px; margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; }
+  #ctl button { font: inherit; font-weight: bold; border: none; border-radius: 10px; padding: 12px 14px; font-size: 16px; color: #10240f; background: #ffd84a; box-shadow: 0 3px 0 #a88a1f; }
+  #ctl button:active { transform: translateY(2px); box-shadow: 0 1px 0 #a88a1f; }
+  #ctl button.big { width: 100%; padding: 18px; font-size: 22px; }
+  #ctl button.sub { background: #cfe0d0; box-shadow: 0 3px 0 #7c907d; }
+  #ctl button.sel { outline: 3px solid #fff; }
+  #ctl .row { width: 100%; text-align: center; font-size: 14px; color: #cfe0d0; }
+  #ctl button.p { flex: 1 1 30%; padding: 12px 4px; }
+  #ctl button.p small { display: block; font-size: 11px; font-weight: normal; }
+  .help { font-size: 13px; line-height: 1.7; color: #cfe0d0; margin-top: 14px; }
+  .help ul { margin: 4px 0; padding-left: 1.3em; }
+  footer { margin-top: 16px; font-size: 12px; color: #8fa891; text-align: center; }
+  footer a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>⚾ 卓上ベースボール</h1>
+  <table id="sb"></table>
+  <div id="info">
+    <b id="inn">—</b>
+    <span class="lamps s">S<i></i><i></i></span>
+    <span class="lamps o">O<i></i><i></i></span>
+    <button id="snd" type="button">🔊 音あり</button>
+  </div>
+  <div id="wrap">
+    <canvas id="cv" aria-label="野球の盤面"></canvas>
+    <div id="msg"></div>
+  </div>
+  <div id="ctl"></div>
+  <div class="help">
+    <b>遊び方</b>
+    <ul>
+      <li><b>打つとき</b>：ピッチャーが投げたら「スイング」（盤面のタップ・スペースキーでも振れます）。早めに振ると左へ、遅めに振ると右へ飛びます。バットの先に当てるほど遠くへ飛びます。</li>
+      <li>転がったボールが入った穴で結果が決まります（アウト・ヒット・二塁打・三塁打）。フェンスを越えたらホームラン。穴に入らずに止まったら、外野ならヒット、内野ならアウトです。</li>
+      <li><b>守るとき</b>：球種を選んで投げます。速球は速く、スローは遅く、カーブは右へ、シュートは左へ曲がります。</li>
+      <li>見逃しもストライク。3ストライクで三振、3アウトで攻守交代です。</li>
+    </ul>
+  </div>
+  <footer>卓上ベースボール v1.0 · <a href="https://github.com/TAMON-tm2/baseball-board" target="_blank" rel="noopener">GitHub</a>（MIT License）</footer>
+</main>
+<script>
+'use strict';
+// ===== 設定 =====
+const Q = new URLSearchParams(location.search);
+const AUTO = Q.has('auto');                        // テスト用：両チームともコンピューターが操作
+const SPEED = Math.max(1, Math.min(60, +Q.get('speed') || 1)); // テスト用：時間の早送り
+const W = 440, H = 360, R = 300, D2R = Math.PI / 180;
+const HOME = { x: 220, y: 330 };
+const polar = (deg, d) => ({ x: HOME.x + Math.sin(deg * D2R) * d, y: HOME.y - Math.cos(deg * D2R) * d });
+const MOUND = polar(0, 95);
+const BASES = [polar(45, 82), polar(0, 116), polar(-45, 82)];
+const PIVOT = { x: HOME.x - 30, y: HOME.y - 8 };
+const BAT_L = 40, BAT_R = 4, BALL_R = 5;
+const A_REST = 40 * D2R, A_END = -85 * D2R, SWING_T = 0.19, HOLD_T = 0.12, RETURN_T = 0.3;
+const T_FLAT = SWING_T * A_REST / (A_REST - A_END);   // 振り始めからバットが真横になるまで
+const CONTACT_Y = PIVOT.y - (BALL_R + BAT_R);
+const STRIKE_Y = HOME.y + 12;
+const K_DRAG = 2.3, C_DECEL = 15, E_BAT = 0.5, CAPTURE_V = { out: 380, 1: 300, 2: 300, 3: 300 };
+const LABEL = { out: 'アウト', 1: 'ヒット', 2: '二塁打', 3: '三塁打' };
+const PCOLOR = { out: '#e0453a', 1: '#2f8cff', 2: '#a45ee5', 3: '#ff9a1f' };
+const POCKETS = [
+  [-38, 115, 13, 'out'], [-16, 150, 13, 'out'], [16, 150, 13, 'out'], [38, 115, 13, 'out'], [0, 95, 9, 'out'],
+  [-28, 228, 14, 'out'], [0, 240, 14, 'out'], [28, 228, 14, 'out'],
+  [-36, 185, 12, 1], [-9, 185, 12, 1], [9, 185, 12, 1], [36, 185, 12, 1],
+  [-42, 250, 11, 2], [-14, 232, 11, 2], [14, 232, 11, 2], [42, 250, 11, 2],
+  [-21, 280, 10, 3], [21, 280, 10, 3],
+].map(([deg, d, r, kind]) => ({ ...polar(deg, d), r, kind, pitcher: deg === 0 && d === 95 }));
+const PITCHES = [
+  { id: 'st', name: 'ストレート', note: 'ふつう', v: 150, brk: 0, tx: 0, sig: 0.040, miss: 0.18 },
+  { id: 'fa', name: '速球', note: '速い', v: 205, brk: 0, tx: 0, sig: 0.050, miss: 0.38 },
+  { id: 'sl', name: 'スロー', note: '遅い', v: 100, brk: 0, tx: 0, sig: 0.055, miss: 0.32 },
+  { id: 'cv', name: 'カーブ', note: '右へ曲がる', v: 130, brk: 24, tx: 9, sig: 0.050, miss: 0.36 },
+  { id: 'sh', name: 'シュート', note: '左へ曲がる', v: 140, brk: -20, tx: -9, sig: 0.045, miss: 0.30 },
+];
+const TEAM = { you: { name: 'あなた', color: '#2f7bff' }, cpu: { name: 'コンピューター', color: '#e0453a' } };
+
+// ===== 状態 =====
+const G = { phase: 'title', innings: 3, inning: 1, top: true, outs: 0, strikes: 0, bases: [0, 0, 0],
+            line: { you: [], cpu: [] }, hits: { you: 0, cpu: 0 }, pitch: null, cpuErr: 0, wind: 0 };
+const bat = { a: A_REST, w: 0, mode: 'rest', t: 0, swung: false };
+let ball = null;
+const timers = [];
+const wait = (s, fn) => timers.push({ t: s, fn });
+const log = [];                                     // テスト用の記録
+window.__bb = { G, log };
+window.__bbBall = () => ball;
+
+const batting = () => (G.top ? 'you' : 'cpu');
+const fielding = () => (G.top ? 'cpu' : 'you');
+const total = (k) => G.line[k].reduce((a, b) => a + (+b || 0), 0);
+const isAI = (k) => AUTO || k === 'cpu';
+const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+
+// ===== 音 =====
+let AC = null, muted = AUTO;
+function tone(f, d, type = 'square', vol = 0.08, when = 0) {
+  if (muted) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    const t = AC.currentTime + when, o = AC.createOscillator(), g = AC.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + d);
+    o.connect(g).connect(AC.destination); o.start(t); o.stop(t + d + 0.02);
+  } catch (e) { /* 音が出せない環境では鳴らさない */ }
+}
+const SFX = {
+  hit: () => { tone(1700, 0.14, 'triangle', 0.16); tone(880, 0.09, 'square', 0.05); },
+  pocket: () => tone(240, 0.12, 'triangle', 0.14),
+  out: () => { tone(330, 0.12, 'sawtooth', 0.05); tone(220, 0.2, 'sawtooth', 0.05, 0.12); },
+  good: () => [660, 880].forEach((f, i) => tone(f, 0.14, 'square', 0.06, i * 0.1)),
+  hr: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.16, 'square', 0.06, i * 0.11)),
+  strike: () => tone(520, 0.08, 'square', 0.04),
+};
+const sndBtn = document.getElementById('snd');
+sndBtn.onclick = () => { muted = !muted; sndBtn.textContent = muted ? '🔇 音なし' : '🔊 音あり'; if (!muted) tone(880, 0.06); };
+if (muted) sndBtn.textContent = '🔇 音なし';
+
+// ===== 表示（スコアボード・カウント・メッセージ・ボタン） =====
+const $ = (s) => document.querySelector(s);
+function renderBoard() {
+  const n = G.innings, cur = G.phase === 'title' ? -1 : G.inning - 1;
+  let h = '<tr><th></th>' + Array.from({ length: n }, (_, i) => `<th>${i + 1}</th>`).join('') + '<th>R</th><th>H</th></tr>';
+  for (const k of ['you', 'cpu']) {
+    const now = (k === 'you') === G.top;
+    h += `<tr><td class="team"><span class="dot" style="background:${TEAM[k].color}"></span>${TEAM[k].name}</td>` +
+      Array.from({ length: n }, (_, i) => `<td class="${i === cur && now && G.phase !== 'over' ? 'now' : ''}">${G.line[k][i] ?? ''}</td>`).join('') +
+      `<td class="tot">${G.phase === 'title' ? '' : total(k)}</td><td class="tot">${G.phase === 'title' ? '' : G.hits[k]}</td></tr>`;
+  }
+  $('#sb').innerHTML = h;
+  $('#inn').textContent = G.phase === 'title' ? 'プレイボール前' : G.phase === 'over' ? '試合終了' : `${G.inning}回${G.top ? '表' : '裏'}（${TEAM[batting()].name}の攻撃）`;
+  document.querySelectorAll('.lamps.s i').forEach((e, i) => e.classList.toggle('on', i < G.strikes));
+  document.querySelectorAll('.lamps.o i').forEach((e, i) => e.classList.toggle('on', i < G.outs));
+}
+let msgTimer = 0;
+function say(text, sub = '', sec = 1.2) {
+  const m = $('#msg');
+  m.innerHTML = text + (sub ? `<small>${sub}</small>` : '');
+  m.classList.add('show'); msgTimer = sec;
+}
+function setCtl(html) { $('#ctl').innerHTML = html; }
+function ctlTitle() {
+  setCtl(`<div class="row">イニング数を選んでください</div>` +
+    [1, 3, 6, 9].map((n) => `<button class="sub ${n === G.innings ? 'sel' : ''}" data-inn="${n}">${n}回</button>`).join('') +
+    `<button class="big" id="go">プレイボール！</button>`);
+  document.querySelectorAll('[data-inn]').forEach((b) => (b.onclick = () => { G.innings = +b.dataset.inn; renderBoard(); ctlTitle(); }));
+  $('#go').onclick = startGame;
+}
+function ctlBatting() {
+  setCtl(`<button class="big" id="sw">スイング！</button>`);
+  $('#sw').addEventListener('pointerdown', (e) => { e.preventDefault(); swing(); });
+}
+function ctlPitching() {
+  setCtl(`<div class="row">球種を選んで投げてください</div>` +
+    PITCHES.map((p) => `<button class="p" data-p="${p.id}">${p.name}<small>${p.note}</small></button>`).join(''));
+  document.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => throwBy(PITCHES.find((p) => p.id === b.dataset.p))));
+}
+function ctlWait(text) { setCtl(`<div class="row">${text}</div>`); }
+
+// ===== 試合の流れ =====
+function startGame() {
+  Object.assign(G, { inning: 1, top: true, outs: 0, strikes: 0, bases: [0, 0, 0], hits: { you: 0, cpu: 0 },
+                     line: { you: Array(G.innings).fill(null), cpu: Array(G.innings).fill(null) } });
+  tone(660, 0.1); if (!AUTO) log.length = 0;
+  beginHalf();
+}
+function beginHalf() {
+  G.phase = 'between'; G.outs = 0; G.strikes = 0; G.bases = [0, 0, 0];
+  G.line[batting()][G.inning - 1] = 0;
+  say(`${G.inning}回${G.top ? '表' : '裏'}`, `${TEAM[batting()].name}の攻撃`, 1.1);
+  renderBoard();
+  ctlWait('');
+  wait(1.2, nextPitch);
+}
+function nextPitch() {
+  ball = null; bat.swung = false;
+  renderBoard();
+  if (isAI(fielding())) {
+    G.phase = 'ready';
+    if (batting() === 'you' && !AUTO) ctlBatting(); else ctlWait('コンピューターが打ちます');
+    wait(0.7, () => {
+      const p = PITCHES[Math.floor(Math.random() * PITCHES.length)];
+      throwBy(p);
+    });
+  } else {
+    G.phase = 'choose';
+    ctlPitching();
+  }
+}
+function throwBy(p) {
+  if (G.phase !== 'choose' && G.phase !== 'ready') return;
+  G.phase = 'windup'; G.wind = 0; G.pitch = p;
+  if (batting() === 'cpu' || AUTO) ctlWait(`${p.name}を投げます`);
+  wait(0.65, () => pitch(p));
+}
+function pitch(p) {
+  const T = (HOME.y - MOUND.y) / p.v;
+  const xt = HOME.x + p.tx + (Math.random() * 2 - 1) * 5;
+  const a = 8 * p.brk / (T * T);
+  ball = { x: MOUND.x, y: MOUND.y, vx: (xt - MOUND.x - 0.5 * a * T * T) / T, vy: p.v, ax: a, hit: false, t: 0, trail: [], into: null };
+  G.cpuErr = gauss() * p.sig + 0.004 + (Math.random() < p.miss ? (Math.random() < 0.5 ? -1 : 1) * (0.25 + Math.random() * 0.15) : 0);
+  G.phase = 'pitch';
+}
+function swing() {
+  if (G.phase !== 'pitch' || bat.mode !== 'rest' || bat.swung) return;
+  bat.mode = 'swing'; bat.t = 0; bat.swung = true;
+  tone(300, 0.05, 'triangle', 0.05);
+}
+function advance(n) {
+  let runs = 0; const nb = [0, 0, 0];
+  for (let i = 2; i >= 0; i--) if (G.bases[i]) { const to = i + n; if (to >= 3) runs++; else nb[to] = 1; }
+  if (n >= 4) runs++; else nb[n - 1] = 1;
+  G.bases = nb;
+  return runs;
+}
+function end(kind) {
+  if (G.phase !== 'pitch' && G.phase !== 'inplay') return;
+  G.phase = 'result';
+  const k = batting();
+  let text = '', sub = '', color = '';
+  log.push({ kind, pitch: G.pitch.id, side: k, inning: G.inning, hit: ball && ball.hit ? G.lastHit : null });
+  if (kind === 'strike' || kind === 'foul') {
+    if (kind === 'strike' || G.strikes < 2) G.strikes++;
+    if (G.strikes >= 3) { G.outs++; G.strikes = 0; text = '三振！'; SFX.out(); log[log.length - 1].k = true; }
+    else if (kind === 'foul') { text = 'ファウル'; SFX.strike(); }
+    else { text = bat.swung ? '空振り！' : 'ストライク！'; SFX.strike(); }
+  } else if (kind === 'out') {
+    G.outs++; G.strikes = 0; text = 'アウト！'; SFX.out();
+  } else {
+    G.strikes = 0; G.hits[k]++;
+    const runs = advance(kind);
+    G.line[k][G.inning - 1] += runs;
+    text = ['', 'ヒット！', 'ツーベース！', 'スリーベース！', 'ホームラン！！'][kind];
+    if (runs) sub = `${runs}点入りました`;
+    if (kind === 4) SFX.hr(); else SFX.good();
+  }
+  if (G.outs >= 1 && G.outs < 3 && kind === 'out') sub = `${G.outs}アウト`;
+  say(text, sub, 1.25);
+  renderBoard();
+  // サヨナラ
+  if (!G.top && G.inning >= G.innings && total('cpu') > total('you')) { wait(1.4, () => gameOver('サヨナラ！')); return; }
+  wait(1.4, () => {
+    if (G.outs >= 3) changeSides(); else nextPitch();
+  });
+}
+function changeSides() {
+  ball = null;
+  if (G.top) {
+    if (G.inning >= G.innings && total('cpu') > total('you')) { G.line.cpu[G.inning - 1] = 'X'; return gameOver(''); }
+    G.top = false;
+  } else {
+    if (G.inning >= G.innings) return gameOver('');
+    G.inning++; G.top = true;
+  }
+  say('チェンジ', '', 0.9);
+  wait(1.0, beginHalf);
+}
+function gameOver(head) {
+  G.phase = 'over'; ball = null;
+  const y = total('you'), c = total('cpu');
+  const res = y > c ? 'あなたの勝ち！' : y < c ? 'コンピューターの勝ち' : '引き分け';
+  log.push({ kind: 'over', you: y, cpu: c });
+  say((head ? head + '<br>' : '') + res, `${y} 対 ${c}`, 99);
+  renderBoard();
+  setCtl(`<button class="big" id="again">もう一度</button>`);
+  $('#again').onclick = () => { $('#msg').classList.remove('show'); G.phase = 'title'; renderBoard(); ctlTitle(); };
+  if (y > c) SFX.hr();
+  if (AUTO) wait(0.5, () => { G.phase = 'title'; startGame(); });
+}
+
+// ===== 物理 =====
+function stepBat(h) {
+  bat.t += h;
+  if (bat.mode === 'swing') {
+    if (bat.t < SWING_T) { bat.w = (A_END - A_REST) / SWING_T; bat.a = A_REST + bat.w * bat.t; }
+    else { bat.a = A_END; bat.w = 0; if (bat.t > SWING_T + HOLD_T) { bat.mode = 'return'; bat.t = 0; } }
+  } else if (bat.mode === 'return') {
+    bat.w = (A_REST - A_END) / RETURN_T; bat.a = A_END + bat.w * bat.t;
+    if (bat.t >= RETURN_T) { bat.a = A_REST; bat.w = 0; bat.mode = 'rest'; }
+  }
+}
+function collideBat() {
+  if (bat.mode !== 'swing') return;
+  const dx = Math.cos(bat.a), dy = Math.sin(bat.a);
+  const u = Math.max(0, Math.min(BAT_L, (ball.x - PIVOT.x) * dx + (ball.y - PIVOT.y) * dy));
+  const cx = PIVOT.x + dx * u, cy = PIVOT.y + dy * u;
+  let nx = ball.x - cx, ny = ball.y - cy; const d = Math.hypot(nx, ny);
+  if (d >= BALL_R + BAT_R) return;
+  if (d < 1e-6) { nx = dy; ny = -dx; } else { nx /= d; ny /= d; }
+  const vbx = -bat.w * u * dy, vby = bat.w * u * dx;            // バットのその点の速さ
+  const vn = (ball.vx - vbx) * nx + (ball.vy - vby) * ny;
+  ball.x = cx + nx * (BALL_R + BAT_R); ball.y = cy + ny * (BALL_R + BAT_R);
+  if (vn >= 0) return;
+  ball.vx -= (1 + E_BAT) * vn * nx; ball.vy -= (1 + E_BAT) * vn * ny;
+  if (!ball.hit) {
+    // 振る時機で飛ぶ向きがはっきり変わるように、当たったときのバットの角度のぶん打球の向きを足す
+    const sp = Math.hypot(ball.vx, ball.vy), th = Math.atan2(ball.vx, -ball.vy) + 0.8 * bat.a;
+    ball.vx = Math.sin(th) * sp; ball.vy = -Math.cos(th) * sp;
+    ball.hit = true; ball.ax = 0; ball.t = 0; G.phase = 'inplay'; SFX.hit(); G.lastHit = { sp: Math.round(Math.hypot(ball.vx, ball.vy)), ang: Math.round(Math.atan2(ball.vx, -ball.vy) / D2R), u: Math.round(u), a: Math.round(bat.a / D2R) }; }
+}
+function judge() {
+  const dx = ball.x - HOME.x, dy = HOME.y - ball.y, d = Math.hypot(dx, dy), ang = Math.atan2(dx, dy) / D2R;
+  const sp = Math.hypot(ball.vx, ball.vy);
+  if (dy < -4 || (d > 14 && Math.abs(ang) > 45)) return end('foul');
+  if (d > R) { ball.vx = ball.vy = 0; return end(4); }
+  for (const p of POCKETS) {
+    if (sp < CAPTURE_V[p.kind] && Math.hypot(ball.x - p.x, ball.y - p.y) < p.r - 1) { ball.into = p; ball.vx = ball.vy = 0; SFX.pocket(); return end(p.kind); }
+  }
+  if (sp < 6 || ball.t > 7) { ball.vx = ball.vy = 0; return end(d >= 130 ? 1 : 'out'); }
+}
+function stepBall(h) {
+  ball.t += h;
+  if (!ball.hit) { ball.vx += ball.ax * h; }
+  ball.x += ball.vx * h; ball.y += ball.vy * h;
+  if (ball.hit) {
+    const sp = Math.hypot(ball.vx, ball.vy);
+    if (sp > 0) { const ns = Math.max(0, sp * Math.exp(-K_DRAG * h) - C_DECEL * h); ball.vx *= ns / sp; ball.vy *= ns / sp; }
+  }
+  collideBat();
+  if (G.phase === 'inplay') judge();
+  else if (G.phase === 'pitch' && ball.y > STRIKE_Y) end('strike');
+}
+function update(dt) {
+  for (const tm of timers.slice()) { tm.t -= dt; if (tm.t <= 0) { timers.splice(timers.indexOf(tm), 1); tm.fn(); } }
+  if (G.phase === 'windup') G.wind += dt;
+  if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) $('#msg').classList.remove('show'); }
+  const n = Math.max(1, Math.ceil(dt / (1 / 240))), h = dt / n;
+  for (let i = 0; i < n; i++) {
+    // コンピューターのスイング
+    if (G.phase === 'pitch' && isAI(batting()) && !bat.swung && ball) {
+      const ttc = (CONTACT_Y - ball.y) / ball.vy;
+      if (ttc <= T_FLAT + G.cpuErr) swing();
+    }
+    stepBat(h);
+    if (ball && !ball.into && (G.phase === 'pitch' || G.phase === 'inplay')) stepBall(h);
+  }
+  if (ball && ball.hit) { ball.trail.push([ball.x, ball.y]); if (ball.trail.length > 18) ball.trail.shift(); }
+}
+
+// ===== 描画 =====
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let DPR = 1;
+function resize() { DPR = Math.min(3, window.devicePixelRatio || 1); cv.width = W * DPR; cv.height = H * DPR; }
+resize(); window.addEventListener('resize', resize);
+function fan(r) { ctx.beginPath(); ctx.moveTo(HOME.x, HOME.y); ctx.arc(HOME.x, HOME.y, r, -135 * D2R, -45 * D2R); ctx.closePath(); }
+function circle(x, y, r, fill) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill(); }
+function label(text, x, y, size = 9) {
+  ctx.font = `bold ${size}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 3; ctx.strokeStyle = '#0009'; ctx.strokeText(text, x, y); ctx.fillStyle = '#fff'; ctx.fillText(text, x, y);
+}
+function figure(x, y, color, scale = 1) {
+  circle(x + 1.5, y + 2, 7 * scale, '#0003');
+  circle(x, y, 7 * scale, color);
+  circle(x, y - 1, 3.6 * scale, '#f1c9a0');
+}
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#17482a'; ctx.fillRect(0, 0, W, H);
+  // 外野の芝（しま模様）
+  ctx.save(); fan(R); ctx.clip();
+  for (let r = R; r > 0; r -= 20) { fan(r); ctx.fillStyle = (r / 20) % 2 ? '#3f9b4a' : '#46a552'; ctx.fill(); }
+  ctx.restore();
+  // フェンス前の土・フェンス
+  ctx.beginPath(); ctx.arc(HOME.x, HOME.y, R - 6, -135 * D2R, -45 * D2R); ctx.lineWidth = 12; ctx.strokeStyle = '#b9874f'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(HOME.x, HOME.y, R + 3, -135 * D2R, -45 * D2R); ctx.lineWidth = 6; ctx.strokeStyle = '#0d3b1f'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(HOME.x, HOME.y, R, -135 * D2R, -45 * D2R); ctx.lineWidth = 2; ctx.strokeStyle = '#ffd84a'; ctx.stroke();
+  // 内野の土
+  ctx.save(); fan(130); ctx.clip();
+  ctx.beginPath(); ctx.arc(HOME.x, HOME.y, 128, -135 * D2R, -45 * D2R); ctx.lineTo(HOME.x, HOME.y); ctx.fillStyle = '#c8955c'; ctx.fill();
+  ctx.restore();
+  ctx.beginPath(); const g1 = polar(45, 66), g2 = polar(0, 100), g3 = polar(-45, 66), g0 = polar(0, 24);
+  ctx.moveTo(g0.x, g0.y); ctx.lineTo(g1.x, g1.y); ctx.lineTo(g2.x, g2.y); ctx.lineTo(g3.x, g3.y); ctx.closePath(); ctx.fillStyle = '#46a552'; ctx.fill();
+  circle(HOME.x, HOME.y - 2, 20, '#c8955c');
+  circle(MOUND.x, MOUND.y, 11, '#c8955c');
+  ctx.fillStyle = '#fff'; ctx.fillRect(MOUND.x - 5, MOUND.y - 1.5, 10, 3);
+  // ファウルライン
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+  for (const s of [-45, 45]) { const e = polar(s, R); ctx.beginPath(); ctx.moveTo(HOME.x, HOME.y); ctx.lineTo(e.x, e.y); ctx.stroke(); }
+  // 塁
+  BASES.forEach((b, i) => {
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(45 * D2R); ctx.fillStyle = '#fff'; ctx.fillRect(-5, -5, 10, 10); ctx.restore();
+    if (G.bases[i] && G.phase !== 'title' && G.phase !== 'over') figure(b.x, b.y - 9, TEAM[batting()].color, 0.85);
+  });
+  ctx.beginPath(); ctx.moveTo(HOME.x - 6, HOME.y - 6); ctx.lineTo(HOME.x + 6, HOME.y - 6); ctx.lineTo(HOME.x + 6, HOME.y); ctx.lineTo(HOME.x, HOME.y + 5); ctx.lineTo(HOME.x - 6, HOME.y); ctx.closePath();
+  ctx.fillStyle = '#fff'; ctx.fill();
+  // 穴
+  for (const p of POCKETS) {
+    circle(p.x, p.y, p.r + 2, PCOLOR[p.kind]);
+    circle(p.x, p.y, p.r - 1, '#0b1a10');
+    if (!p.pitcher) label(LABEL[p.kind], p.x, p.y - p.r - 6);
+    if (ball && ball.into === p) circle(p.x, p.y, 4, '#fff');
+  }
+  label('ホームラン', HOME.x, HOME.y - R - 2 + 14, 10);
+  // ピッチャー・バッター・キャッチャー
+  const fc = TEAM[fielding()].color, bc = TEAM[batting()].color;
+  const lift = G.phase === 'windup' ? Math.sin(Math.min(1, G.wind / 0.65) * Math.PI) * 5 : 0;
+  figure(MOUND.x, MOUND.y - 12 - lift, fc);
+  figure(HOME.x, HOME.y + 18, fc, 0.8);
+  figure(PIVOT.x - 10, PIVOT.y + 8, bc);
+  // バット
+  const ex = PIVOT.x + Math.cos(bat.a) * BAT_L, ey = PIVOT.y + Math.sin(bat.a) * BAT_L;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#0004'; ctx.lineWidth = BAT_R * 2; ctx.beginPath(); ctx.moveTo(PIVOT.x + 2, PIVOT.y + 3); ctx.lineTo(ex + 2, ey + 3); ctx.stroke();
+  const grad = ctx.createLinearGradient(PIVOT.x, PIVOT.y, ex, ey); grad.addColorStop(0, '#6b3e1c'); grad.addColorStop(1, '#d9a35f');
+  ctx.strokeStyle = grad; ctx.lineWidth = BAT_R * 2; ctx.beginPath(); ctx.moveTo(PIVOT.x, PIVOT.y); ctx.lineTo(ex, ey); ctx.stroke();
+  circle(PIVOT.x, PIVOT.y, 3, '#333');
+  // ボール
+  if (ball && !ball.into) {
+    ball.trail.forEach(([x, y], i) => circle(x, y, BALL_R * (i / ball.trail.length) * 0.8, `rgba(255,255,255,${0.25 * i / ball.trail.length})`));
+    circle(ball.x + 2, ball.y + 3, BALL_R, '#0005');
+    circle(ball.x, ball.y, BALL_R, '#fff');
+    ctx.strokeStyle = '#d33'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(ball.x - 2, ball.y, 3, -1, 1); ctx.stroke();
+  }
+  if (G.phase === 'windup') circle(MOUND.x, MOUND.y - 4, 3, '#fff');
+}
+
+// ===== 入力・ループ =====
+cv.addEventListener('pointerdown', (e) => { if (batting() === 'you' && !AUTO) { e.preventDefault(); swing(); } });
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' || e.code === 'Enter') { if (G.phase === 'pitch' || G.phase === 'windup' || G.phase === 'ready') { e.preventDefault(); if (batting() === 'you') swing(); } }
+});
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)) * SPEED; last = now;
+  try { update(dt); draw(); } catch (e) { console.error(e); }
+  requestAnimationFrame(frame);
+}
+renderBoard(); ctlTitle();
+if (AUTO) { G.innings = +(Q.get('inn') || 9); startGame(); }
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
