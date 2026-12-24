@@ -70,14 +70,14 @@
   <div class="help">
     <b>遊び方</b>
     <ul>
-      <li><b>打つとき</b>：ピッチャーが投げたら「スイング」（盤面のタップ・スペースキーでも振れます）。早めに振ると左へ、遅めに振ると右へ飛びます。バットの先に当てるほど遠くへ飛びます。ちょうどよい時機にバットの先で打つと「ジャストミート」になり、打球がぐんと強くなります。</li>
+      <li><b>打つとき</b>：ピッチャーが投げたら「スイング」（盤面のタップ・スペースキーでも振れます）。早めに振ると左へ、遅めに振ると右へ飛びます。バットの先に当てるほど遠くへ飛びます。ちょうどよい時機にバットの先で打つと「ジャストミート」になり、打球がぐんと強くなります。黄色い帯にボールが来た瞬間に振るのがジャストのタイミングです。</li>
       <li>転がったボールが入った穴で結果が決まります（アウト・ヒット・二塁打・三塁打）。フェンスを越えたらホームラン。穴に入らずに止まったら、外野ならヒット、内野ならアウトです。</li>
       <li><b>守るとき</b>：球種を選んで投げます。速球は速く、スローは遅く、カーブは右へ、シュートは左へ曲がります。</li>
       <li>コンピューターの強さは点差で変わります。あなたが勝っているほど本気になり、負けているほど手加減します（画面上の表示で分かります）。</li>
       <li>見逃しもストライク。3ストライクで三振、3アウトで攻守交代です。</li>
     </ul>
   </div>
-  <footer>卓上ベースボール v1.3 · <a href="https://github.com/TAMON-tm2/baseball-board" target="_blank" rel="noopener">GitHub</a>（MIT License）</footer>
+  <footer>卓上ベースボール v1.4 · <a href="https://github.com/TAMON-tm2/baseball-board" target="_blank" rel="noopener">GitHub</a>（MIT License）</footer>
 </main>
 <script>
 'use strict';
@@ -110,8 +110,8 @@ const PITCHES = [
   { id: 'st', name: 'ストレート', note: 'ふつう', v: 150, brk: 0, tx: 0, sig: 0.065, miss: 0.30 },
   { id: 'fa', name: '速球', note: '速い', v: 205, brk: 0, tx: 0, sig: 0.080, miss: 0.50 },
   { id: 'sl', name: 'スロー', note: '遅い', v: 100, brk: 0, tx: 0, sig: 0.085, miss: 0.44 },
-  { id: 'cv', name: 'カーブ', note: '右へ曲がる', v: 130, brk: 24, tx: 9, sig: 0.080, miss: 0.48 },
-  { id: 'sh', name: 'シュート', note: '左へ曲がる', v: 140, brk: -20, tx: -9, sig: 0.075, miss: 0.42 },
+  { id: 'cv', name: 'カーブ', note: '右へ曲がる', v: 130, brk: 24, tx: 6, sig: 0.080, miss: 0.48 },
+  { id: 'sh', name: 'シュート', note: '左へ曲がる', v: 140, brk: -20, tx: -6, sig: 0.075, miss: 0.42 },
 ];
 const TEAM = { you: { name: 'あなた', color: '#2f7bff' }, cpu: { name: 'コンピューター', color: '#e0453a' } };
 
@@ -248,22 +248,34 @@ function throwBy(p) {
   wait(0.65, () => pitch(p));
 }
 function pitch(p) {
-  G.just = 0;
+  G.just = 0; G.pressErr = null; G.pressY = null;
   const f = power();
   // コンピューターが投げるときは、本気ほど球が速く・よく曲がる（速さは最大 ±20%）
   if (fielding() === 'cpu') p = { ...p, v: p.v * (1 + 0.2 * f), brk: p.brk * (1 + 0.4 * f) };
   // コンピューターが打つときは、本気ほど振る時機が正確で、空振りが減る
   const fb = batting() === 'cpu' ? f : 0, sig = p.sig * (1 - 0.6 * fb), miss = Math.min(0.9, p.miss * (1 - 0.85 * fb));
-  const T = (HOME.y - MOUND.y) / p.v;
+  const T = (CONTACT_Y - MOUND.y) / p.v;   // バットに当たる高さで狙った位置に来るように曲げる
   const xt = HOME.x + p.tx + (Math.random() * 2 - 1) * 5;
   const a = 8 * p.brk / (T * T);
   ball = { x: MOUND.x, y: MOUND.y, vx: (xt - MOUND.x - 0.5 * a * T * T) / T, vy: p.v, ax: a, hit: false, t: 0, trail: [], into: null };
   G.cpuErr = gauss() * sig + 0.004 + (Math.random() < miss ? (Math.random() < 0.5 ? -1 : 1) * (0.25 + Math.random() * 0.15) : 0);
   G.phase = 'pitch';
 }
+// ここでボタンを押すと、バットが真横になったときにボールに当たる（＝ジャストミートの時機）
+const justY = () => CONTACT_Y - ball.vy * T_FLAT;
+const JUST_WIN = 0.022;   // ジャストの幅（秒）
+function timingText(e) {
+  if (e == null) return '';
+  const a = Math.abs(e), ms = `（${a.toFixed(2)}秒）`;
+  if (a <= JUST_WIN) return 'タイミング：ジャスト！';
+  if (a <= 0.07) return `タイミング：少し${e < 0 ? '早い' : '遅い'}${ms}`;
+  return `タイミング：${e < 0 ? '早すぎ' : '遅すぎ'}${ms}`;
+}
 function swing() {
   if (G.phase !== 'pitch' || bat.mode !== 'rest' || bat.swung) return;
   bat.mode = 'swing'; bat.t = 0; bat.swung = true;
+  // 押した時機のずれ（秒）：マイナスは早い、プラスは遅い
+  if (ball) { G.pressErr = (ball.y - justY()) / ball.vy; G.pressY = ball.y; }
   tone(300, 0.05, 'triangle', 0.05);
 }
 function advance(n) {
@@ -296,6 +308,7 @@ function end(kind) {
   }
   if (G.outs >= 1 && G.outs < 3 && kind === 'out') sub = `${G.outs}アウト`;
   if (G.just >= 0.5 && typeof kind === 'number') sub = 'ジャストミート！' + (sub ? '　' + sub : '');
+  if (k === 'you' && !AUTO && bat.swung && G.pressErr != null) sub = (sub ? sub + '<br>' : '') + timingText(G.pressErr);
   say(text, sub, 1.25);
   renderBoard();
   // サヨナラ
@@ -355,8 +368,8 @@ function collideBat() {
   ball.vx -= (1 + E_BAT) * vn * nx; ball.vy -= (1 + E_BAT) * vn * ny;
   if (!ball.hit) {
     // 振る時機で飛ぶ向きがはっきり変わるように、当たったときのバットの角度のぶん打球の向きを足す
-    // ジャストミート：バットがほぼ真横（±12°以内）で、バットの先寄り（根元から26〜34より先）に当たるほど 1 に近い
-    const just = Math.max(0, 1 - Math.abs(bat.a / D2R) / 12) * Math.max(0, Math.min(1, (u - 26) / 8));
+    // ジャストミート：押した時機が黄色い帯（ジャストの時機）に近いほど 1 に近い。帯の端で 0.5（＝ジャストミートの境目）
+    const just = G.pressErr == null ? 0 : Math.max(0, 1 - Math.abs(G.pressErr) / (2 * JUST_WIN)) * Math.max(0, Math.min(1, (u - 12) / 8));
     G.just = batting() === 'you' ? just : 0;
     // 人が打ったときは、ジャストミートの度合いに応じて打球を最大 1.4 倍まで強くする
     const sp = Math.hypot(ball.vx, ball.vy) * (1 + 0.4 * G.just * G.just), th = Math.atan2(ball.vx, -ball.vy) + 0.8 * bat.a;
@@ -469,6 +482,23 @@ function draw() {
   const grad = ctx.createLinearGradient(PIVOT.x, PIVOT.y, ex, ey); grad.addColorStop(0, '#6b3e1c'); grad.addColorStop(1, '#d9a35f');
   ctx.strokeStyle = grad; ctx.lineWidth = BAT_R * 2; ctx.beginPath(); ctx.moveTo(PIVOT.x, PIVOT.y); ctx.lineTo(ex, ey); ctx.stroke();
   circle(PIVOT.x, PIVOT.y, 3, '#333');
+  // ジャストミートの時機：ボールがこの帯に来たときに振る（あなたが打つときだけ）
+  if (ball && !ball.hit && batting() === 'you' && !AUTO && (G.phase === 'pitch' || G.phase === 'result')) {
+    const y = justY(), hw = Math.max(3, ball.vy * JUST_WIN), inBand = Math.abs(ball.y - y) <= hw;
+    const x0 = HOME.x - 26, x1 = HOME.x + 26;
+    // まわりのぼかし（近づいてきたことが分かるように）と、ジャストの芯
+    const halo = hw + 14, gr = ctx.createLinearGradient(0, y - halo, 0, y + halo);
+    gr.addColorStop(0, 'rgba(255,216,74,0)'); gr.addColorStop(0.5, 'rgba(255,216,74,0.35)'); gr.addColorStop(1, 'rgba(255,216,74,0)');
+    ctx.fillStyle = gr; ctx.fillRect(x0, y - halo, x1 - x0, halo * 2);
+    ctx.fillStyle = inBand ? 'rgba(255,240,150,0.95)' : 'rgba(255,216,74,0.7)';
+    ctx.fillRect(x0, y - hw, x1 - x0, hw * 2);
+    if (inBand) circle(ball.x, ball.y, BALL_R + 5, 'rgba(255,240,150,0.8)');
+    ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(x0 - 10, y); ctx.lineTo(x1 + 10, y); ctx.stroke(); ctx.setLineDash([]);
+    label(inBand && !bat.swung ? '今！' : 'ジャスト', x1 + 26, y, inBand && !bat.swung ? 12 : 9);
+    // 押した瞬間のボールの位置に印を残す
+    if (G.pressY != null) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0 - 6, G.pressY); ctx.lineTo(x1 + 6, G.pressY); ctx.stroke(); }
+  }
   // ボール
   if (ball && !ball.into) {
     ball.trail.forEach(([x, y], i) => circle(x, y, BALL_R * (i / ball.trail.length) * 0.8, `rgba(255,255,255,${0.25 * i / ball.trail.length})`));
