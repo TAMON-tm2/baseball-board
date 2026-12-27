@@ -73,7 +73,7 @@
       <li><b>打つとき</b>：ピッチャーが投げたら「スイング」（盤面のタップ・スペースキーでも振れます）。早めに振ると左へ、遅めに振ると右へ飛びます。バットの先に当てるほど遠くへ飛びます。ちょうどよい時機にバットの先で打つと「ジャストミート」になり、打球がぐんと強くなります。黄色い帯にボールが来た瞬間に振るのがジャストのタイミングです。</li>
       <li>転がったボールが入った穴で結果が決まります（アウト・ヒット・二塁打・三塁打）。フェンスを越えたらホームラン。穴に入らずに止まったら、外野ならヒット、内野ならアウトです。</li>
       <li><b>守るとき</b>：球種を選んで投げます。速球は速く、スローは遅く、カーブは右へ、シュートは左へ曲がります。</li>
-      <li>コンピューターの強さは点差で変わります。あなたが勝っているほど本気になり、負けているほど手加減します（画面上の表示で分かります）。</li>
+      <li>コンピューターの強さは点差で変わります。1点差ごとに1段ずつ、最大8段まで変わります。あなたが勝っているほど本気になり、負けているほど手加減します（画面上の表示で分かります）。</li>
       <li>見逃しもストライク。3ストライクで三振、3アウトで攻守交代です。</li>
     </ul>
   </div>
@@ -130,12 +130,14 @@ const batting = () => (G.top ? 'you' : 'cpu');
 const fielding = () => (G.top ? 'cpu' : 'you');
 const total = (k) => G.line[k].reduce((a, b) => a + (+b || 0), 0);
 const isAI = (k) => AUTO || k === 'cpu';
-// 点差でコンピューターの強さを変える：あなたが勝っているほど本気（+1）、負けているほど手加減（-1）
-const power = () => Math.max(-1, Math.min(1, (total('you') - total('cpu')) / 4));
-const powerName = (f) => (f >= 0.5 ? '本気' : f > 0 ? 'やや本気' : f <= -0.5 ? '手加減' : f < 0 ? 'やや手加減' : 'ふつう');
+// 点差でコンピューターの強さを変える：1点差ごとに1段、±8段（17段）。あなたが勝っているほど本気（+1）、負けているほど手加減（-1）
+const MAX_LV = 8;
+const powerLv = () => Math.max(-MAX_LV, Math.min(MAX_LV, total('you') - total('cpu')));
+const power = () => powerLv() / MAX_LV;
+const powerName = (lv) => { const a = Math.abs(lv); if (!a) return 'ふつう'; const n = a <= 2 ? 'やや' : a <= 4 ? '' : a <= 6 ? 'かなり' : ''; return lv > 0 ? (a >= 7 ? '全力' : n + '本気') : (a >= 7 ? '大手加減' : n + '手加減'); };
 function cpuChoosePitch() {
   // 本気のときは速球・変化球を多めに、手加減のときはストレート・スローを多めに
-  const f = power(), w = PITCHES.map((p) => Math.max(0.1, (p.id === 'st' || p.id === 'sl') ? 1 - 0.6 * f : 1 + 0.8 * f));
+  const f = power(), w = PITCHES.map((p) => Math.max(0.1, (p.id === 'st' || p.id === 'sl') ? 1 - 0.8 * f : 1 + 1.2 * f));
   let r = Math.random() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < PITCHES.length; i++) { r -= w[i]; if (r <= 0) return PITCHES[i]; }
   return PITCHES[0];
@@ -179,7 +181,7 @@ function renderBoard() {
   }
   $('#sb').innerHTML = h;
   const f = power(), lv = $('#lvl'), playing = G.phase !== 'title' && G.phase !== 'over';
-  lv.textContent = playing ? 'コンピューター：' + powerName(f) : '';
+  const L = powerLv(); lv.textContent = playing ? 'コンピューター：' + powerName(L) + (L ? '（' + (L > 0 ? '+' : '') + L + '）' : '') : '';
   lv.style.display = playing ? '' : 'none';
   lv.className = f > 0 ? 'up' : f < 0 ? 'down' : '';
   $('#inn').textContent = G.phase === 'title' ? 'プレイボール前' : G.phase === 'over' ? '試合終了' : `${G.inning}回${G.top ? '表' : '裏'}（${TEAM[batting()].name}の攻撃）`;
@@ -250,10 +252,10 @@ function throwBy(p) {
 function pitch(p) {
   G.just = 0; G.pressErr = null; G.pressY = null;
   const f = power();
-  // コンピューターが投げるときは、本気ほど球が速く・よく曲がる（速さは最大 ±20%）
-  if (fielding() === 'cpu') p = { ...p, v: p.v * (1 + 0.2 * f), brk: p.brk * (1 + 0.4 * f) };
+  // コンピューターが投げるときは、本気ほど球が速く・よく曲がる（速さは最大 ±35%、曲がりは最大 ±70%）
+  if (fielding() === 'cpu') p = { ...p, v: p.v * (1 + 0.35 * f), brk: p.brk * (1 + 0.7 * f) };
   // コンピューターが打つときは、本気ほど振る時機が正確で、空振りが減る
-  const fb = batting() === 'cpu' ? f : 0, sig = p.sig * (1 - 0.6 * fb), miss = Math.min(0.9, p.miss * (1 - 0.85 * fb));
+  const fb = batting() === 'cpu' ? f : 0, sig = p.sig * (1 - 0.8 * fb), miss = Math.min(0.9, p.miss * (1 - 0.95 * fb));
   const T = (CONTACT_Y - MOUND.y) / p.v;   // バットに当たる高さで狙った位置に来るように曲げる
   const xt = HOME.x + p.tx + (Math.random() * 2 - 1) * 5;
   const a = 8 * p.brk / (T * T);
